@@ -82,7 +82,7 @@ function shift(n) {
   const d = new Date(date.value+'T12:00:00'); d.setDate(d.getDate()+n);
   const s=localDate(d); if(s>=date.min) {date.value=s;load();}
 }
-date.min='2023-06-12'; date.max=localDate();
+date.min='2023-06-12'; //decided to remove the date.max since I wanted the built in date chooser to work
 const initial = new URLSearchParams(location.search).get('date') || '';
 date.value=initial; //disables the chatgpt check here as well
 date.addEventListener('change',()=>{if(date.value)load();});
