@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Connections Answers</title>
+<style>
+:root{color-scheme:dark;--bg:#121413;--panel:#1d211e;--text:#f2f5ef;--muted:#a4afa5;--border:#353d36;--accent:#79ad70}
+body.light{color-scheme:light;--bg:#f3f5ef;--panel:#fff;--text:#172219;--muted:#526256;--border:#d5ddd2;--accent:#477c40}header .top{display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{color:var(--accent);font-weight:800;letter-spacing:2px}nav{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:20px}#today{background:#538d4e;color:white;border:0;font-weight:bold}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,sans-serif}main{max-width:1000px;margin:0 auto;padding:32px 20px}h1{font-size:clamp(32px,6vw,58px);letter-spacing:-.045em;margin:30px 0 8px}p{line-height:1.5}.muted,footer{color:var(--muted)}nav{display:flex;gap:8px;flex-wrap:wrap;margin:28px 0 16px}button,input{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px;min-height:46px}button{cursor:pointer}button:hover{border-color:var(--muted)}button:disabled{opacity:.35;cursor:default}input{flex:1;min-width:140px}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #86a9ff;outline-offset:3px}.group{color:#171717;border-radius:12px;padding:24px 16px;text-align:center;margin:10px 0;overflow-wrap:anywhere}.group h2{font-size:18px;margin:0 0 8px}.group p{margin:0;font-weight:600}.yellow{background:#f9df6d}.green{background:#a0c35a}.blue{background:#b0c4ef}.purple{background:#ba81c5}#status{min-height:24px;color:var(--muted)}#meta{font-size:14px;color:var(--muted)}footer{margin-top:32px;font-size:13px}a{color:var(--accent)}#retry{margin-top:8px} [hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+<header><div class="top"><span class="brand">CONNECTIONS</span><button id="theme">Toggle theme</button></div><h1>Connections Answers</h1><p class="muted">Daily solutions for the New York Times Connections puzzle.</p></header>
+<nav aria-label="Puzzle date"><button id="prev" aria-label="Previous day">←</button><input type="date" id="date" aria-label="Puzzle date"><button id="next" aria-label="Next day">→</button><button id="today">Today</button></nav>
+<p id="meta"></p><p id="status" role="status" aria-live="polite"></p><section id="answers" aria-label="Puzzle answers" aria-busy="false"></section><button id="retry" hidden>Retry</button>
+
+<footer>Public proxy requests are handled by third parties. Unofficial tool. Not affiliated with The New York Times. <a href="https://www.nytimes.com/games/connections">Play Connections</a>.</footer>
+</main><script>
+'use strict';
+const $ = id => document.getElementById(id);
+const date = $('date'), answers = $('answers'), status = $('status');
+const colors = ['yellow','green','blue','purple'];
+const endpoint = 'https://www.nytimes.com/svc/connections/v2/';
+let active, generation = 0, preferredRoute = 0;
+function localDate(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function validDate(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s+'T12:00:00');
+  return !isNaN(d) && localDate(d) === s;
+}
+function updateNavigation() {
+  date.max = localDate();
+  $('prev').disabled = date.value <= date.min;
+  $('next').disabled = date.value >= date.max;
+}
+function render(data, selected) {
+  if (data.status !== 'OK' || !Array.isArray(data.categories) || data.categories.length !== 4 || data.print_date !== selected || !data.categories.every(c => typeof c.title === 'string' && Array.isArray(c.cards) && c.cards.length === 4 && c.cards.every(w => typeof w.content === 'string'))) throw new Error('Unexpected puzzle data or incorrect date.');
+  const fragment = document.createDocumentFragment();
+  data.categories.forEach((category,i) => {
+    const group = document.createElement('article'); group.className = 'group '+colors[i];
+    const title = document.createElement('h2'); title.textContent = category.title;
+    const words = document.createElement('p'); words.textContent = category.cards.map(c=>c.content).join(', ');
+    group.append(title,words); fragment.append(group);
+  });
+  answers.replaceChildren(fragment);
+  $('meta').textContent = [data.id != null ? `Puzzle #${data.id}` : '', data.print_date, data.editor ? `Edited by ${data.editor}` : ''].filter(Boolean).join(' · ');
+}
+async function fetchJSON(url, signal) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal.addEventListener('abort',abort,{once:true});
+  if(signal.aborted) abort();
+  const timer = setTimeout(abort,10000);
+  try {
+    const response = await fetch(url,{signal:controller.signal,credentials:'omit'});
+    if(!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } finally { clearTimeout(timer); signal.removeEventListener('abort',abort); }
+}
+async function load() {
+  const selected = date.value;
+  if(!validDate(selected) || selected < date.min || selected > localDate()) return;
+  active?.abort(); active = new AbortController();
+  const signal = active.signal, token = ++generation;
+  updateNavigation();
+  const page = new URL(location.href); page.searchParams.set('date',selected); history.replaceState(null,'',page);
+  answers.replaceChildren(); $('meta').textContent=''; $('retry').hidden=true; answers.setAttribute('aria-busy','true'); status.textContent='Loading puzzle…';
+  const url = endpoint + selected + '.json';
+  const routes = [url,'https://proxy.cors.dev/'+url,'https://api.allorigins.win/raw?url='+encodeURIComponent(url),'https://corsproxy.io/?url='+encodeURIComponent(url)];
+  const order = [preferredRoute,...routes.map((_,i)=>i).filter(i=>i!==preferredRoute)];
+  for (const i of order) {
+    try {
+      if(i>0) status.textContent='Trying a fallback connection…';
+      const data = await fetchJSON(routes[i],signal);
+      if(token!==generation) return;
+      render(data,selected); preferredRoute=i; status.textContent=''; answers.setAttribute('aria-busy','false'); return;
+    } catch(error) { if(token!==generation || signal.aborted) return; console.warn('Puzzle fetch failed:',error); }
+  }
+  status.textContent='Could not load this puzzle. It may be unavailable, or the network may be blocking the request.';
+  answers.setAttribute('aria-busy','false'); $('retry').hidden=false;
+}
+function shift(n) {
+  const d = new Date(date.value+'T12:00:00'); d.setDate(d.getDate()+n);
+  const s=localDate(d); if(s>=date.min && s<=localDate()){date.value=s;load();}
+}
+date.min='2023-06-12'; date.max=localDate();
+const initial = new URLSearchParams(location.search).get('date') || '';
+date.value=validDate(initial)&&initial>=date.min&&initial<=date.max?initial:date.max;
+date.addEventListener('change',()=>{if(date.value)load();});
+$('prev').onclick=()=>shift(-1); $('next').onclick=()=>shift(1); $('today').onclick=()=>{date.value=localDate();load();}; $('retry').onclick=load;
+try { document.body.classList.toggle('light',localStorage.getItem('connections-theme')==='light'); } catch {}
+$('theme').onclick=()=>{const light=document.body.classList.toggle('light');try{localStorage.setItem('connections-theme',light?'light':'dark')}catch{}};
+load();
+</script></body></html>
