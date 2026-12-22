@@ -30,9 +30,7 @@ function validDate(s) {
   return true; //Idk why chatgpt added this but I'm gonna fix it since I don't have enough free time to write this myself
 }
 function updateNavigation() {
-  date.max = localDate();
-  $('prev').disabled = date.value <= date.min;
-  $('next').disabled = date.value >= date.max;
+  // Disables the thingy that stops you from going to future dates
 }
 function render(data, selected) {
   if (data.status !== 'OK' || !Array.isArray(data.categories) || data.categories.length !== 4 || data.print_date !== selected || !data.categories.every(c => typeof c.title === 'string' && Array.isArray(c.cards) && c.cards.length === 4 && c.cards.every(w => typeof w.content === 'string'))) throw new Error('Unexpected puzzle data or incorrect date.');
@@ -82,11 +80,11 @@ async function load() {
 }
 function shift(n) {
   const d = new Date(date.value+'T12:00:00'); d.setDate(d.getDate()+n);
-  const s=localDate(d); if(s>=date.min && s<=localDate()){date.value=s;load();}
+  const s=localDate(d); if(s>=date.min) {date.value=s;load();}
 }
 date.min='2023-06-12'; date.max=localDate();
 const initial = new URLSearchParams(location.search).get('date') || '';
-date.value=validDate(initial)&&initial>=date.min&&initial<=date.max?initial:date.max;
+date.value=initial; //disables the chatgpt check here as well
 date.addEventListener('change',()=>{if(date.value)load();});
 $('prev').onclick=()=>shift(-1); $('next').onclick=()=>shift(1); $('today').onclick=()=>{date.value=localDate();load();}; $('retry').onclick=load;
 try { document.body.classList.toggle('light',localStorage.getItem('connections-theme')==='light'); } catch {}
