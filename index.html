@@ -58,7 +58,7 @@ async function fetchJSON(url, signal) {
 }
 async function load() {
   const selected = date.value;
-  if(!validDate(selected) || selected < date.min || selected > localDate()) return;
+  if(!validDate(selected) || selected < date.min) return;
   active?.abort(); active = new AbortController();
   const signal = active.signal, token = ++generation;
   updateNavigation();
